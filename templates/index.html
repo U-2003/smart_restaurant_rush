@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Smart Restaurant Rush</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════
+     HEADER
+═══════════════════════════════════════ -->
+<header>
+    <div class="header-content">
+        <div class="logo">🍽️</div>
+        <div>
+            <h1>Smart Restaurant Rush</h1>
+            <p class="subtitle">CPU Scheduling Based Restaurant Order Management System</p>
+        </div>
+    </div>
+</header>
+
+<!-- ═══════════════════════════════════════
+     MAIN CONTENT
+═══════════════════════════════════════ -->
+<main>
+
+    <!-- INFO CARDS -->
+    <div class="info-cards">
+        <div class="card">
+            <span class="card-icon">👨‍🍳</span>
+            <h3>Head Chef = CPU</h3>
+            <p>The chef processes one order at a time, just like a CPU handles one process at a time.</p>
+        </div>
+        <div class="card">
+            <span class="card-icon">📋</span>
+            <h3>Orders = Processes</h3>
+            <p>Each food order is a process waiting to be executed by the chef.</p>
+        </div>
+        <div class="card">
+            <span class="card-icon">⏱️</span>
+            <h3>Cook Time = Burst Time</h3>
+            <p>The minutes needed to cook a dish represent the CPU burst time.</p>
+        </div>
+    </div>
+
+    <!-- ─── ORDER FORM ─── -->
+    <section class="form-section">
+        <h2>🛒 Place Your Orders</h2>
+
+        <form method="POST" action="/">
+
+            <!-- Dynamic Order Rows -->
+            <div class="table-wrapper">
+                <table id="orderTable">
+                    <thead>
+                        <tr>
+        <th>#</th>
+        <th>Food Item (Process Name)</th>
+        <th>Cook Time in mins (Burst Time)</th>
+        <th>Arrival Time (min)</th>
+        <th>Priority (1=Highest)</th>
+        <th>Action</th>
+    </tr>
+                    </thead>
+                    <tbody id="orderBody">
+    {% if orders %}
+        {% for o in orders %}
+        <tr>
+            <td>{{ loop.index }}</td>
+            <td><input type="text"   name="name[]"     value="{{ o.name }}"     required /></td>
+            <td><input type="number" name="burst[]"    value="{{ o.burst }}"    min="1" required /></td>
+            <td><input type="number" name="arrival[]"  value="{{ o.arrival }}"  min="0" required /></td>
+            <td><input type="number" name="priority[]" value="{{ o.priority }}" min="1" /></td>
+            <td><button type="button" class="btn-remove" onclick="removeRow(this)">✖</button></td>
+        </tr>
+        {% endfor %}
+    {% else %}
+    <tr>
+        <td>1</td>
+        <td><input type="text"   name="name[]"    placeholder="e.g. Burger"  required /></td>
+        <td><input type="number" name="burst[]"   placeholder="e.g. 8" min="1" required /></td>
+        <td><input type="number" name="arrival[]" placeholder="e.g. 0" min="0" value="0" required /></td>
+        <td><input type="number" name="priority[]" placeholder="e.g. 1" min="1" value="1" /></td>
+        <td><button type="button" class="btn-remove" onclick="removeRow(this)">✖</button></td>
+    </tr>
+    <tr>
+        <td>2</td>
+        <td><input type="text"   name="name[]"    placeholder="e.g. Pizza"   /></td>
+        <td><input type="number" name="burst[]"   placeholder="e.g. 15" min="1" /></td>
+        <td><input type="number" name="arrival[]" placeholder="e.g. 2"  min="0" value="2" /></td>
+        <td><input type="number" name="priority[]" placeholder="e.g. 2" min="1" value="2" /></td>
+        <td><button type="button" class="btn-remove" onclick="removeRow(this)">✖</button></td>
+    </tr>
+    <tr>
+        <td>3</td>
+        <td><input type="text"   name="name[]"    placeholder="e.g. Coffee"  /></td>
+        <td><input type="number" name="burst[]"   placeholder="e.g. 3"  min="1" /></td>
+        <td><input type="number" name="arrival[]" placeholder="e.g. 5"  min="0" value="5" /></td>
+        <td><input type="number" name="priority[]" placeholder="e.g. 3" min="1" value="3" /></td>
+        <td><button type="button" class="btn-remove" onclick="removeRow(this)">✖</button></td>
+    </tr>
+    {% endif %}
+</tbody>
+                    
+                </table>
+            </div>
+
+            <button type="button" class="btn-add" onclick="addRow()">＋ Add Another Order</button>
+
+            <!-- Algorithm Selector -->
+            <div class="algo-section">
+                <label for="algorithm"><strong>Select Scheduling Algorithm:</strong></label>
+                <select name="algorithm" id="algorithm" onchange="toggleQuantum()" required>
+    <option value="">-- Choose Algorithm --</option>
+<option value="FCFS" {% if algorithm == 'FCFS' %}selected{% endif %}>FCFS – First Come, First Served</option>
+<option value="SJF"  {% if algorithm == 'SJF'  %}selected{% endif %}>SJF – Shortest Job First</option>
+<option value="SRTF" {% if algorithm == 'SRTF' %}selected{% endif %}>SRTF – Shortest Remaining Time First</option>
+<option value="PR"   {% if algorithm == 'PR'   %}selected{% endif %}>Priority Scheduling</option>
+<option value="RR"   {% if algorithm == 'RR'   %}selected{% endif %}>Round Robin</option>
+</select>
+            </div>
+
+            <!-- Round Robin Quantum (hidden unless RR selected) -->
+            <div id="quantumDiv" class="quantum-section" style="display:none;">
+                <label for="quantum"><strong>Time Quantum (minutes):</strong></label>
+                <input type="number" name="quantum" id="quantum" value="2" min="1" />
+                <small>Each order gets this many minutes before the chef moves to the next.</small>
+            </div>
+
+            <button type="submit" class="btn-run">🍳 Start Cooking (Run Simulation)</button>
+        </form>
+    </section>
+
+    <!-- ─── RESULTS SECTION ─── -->
+ {% if results and algorithm != 'PR' and algorithm != 'SRTF' %}
+    <section class="results-section">
+        <h2>📊 Scheduling Results — {{ algorithm }}</h2>
+
+        {% if algorithm == 'FCFS' %}
+        <div class="algo-explanation">
+            <strong>How FCFS works here:</strong> Orders are cooked exactly in the sequence they arrived.
+            The first order placed is the first one prepared — no exceptions.
+        </div>
+        {% elif algorithm == 'SJF' %}
+        <div class="algo-explanation">
+            <strong>How SJF works here:</strong> Among all orders currently waiting, the chef always picks
+            the one with the shortest cooking time first to minimize overall waiting.
+        </div>
+        {% elif algorithm == 'RR' %}
+        <div class="algo-explanation">
+            <strong>How Round Robin works here:</strong> Each order gets exactly {{ quantum }} minute(s) of
+            cooking time before the chef moves to the next. This continues until all orders are done.
+        </div>
+        {% endif %}
+
+        <div class="table-wrapper">
+            <table class="results-table">
+                <thead>
+                    <tr>
+                        <th>Order</th>
+                        <th>Food Item</th>
+                        <th>Arrival (min)</th>
+                        <th>Cook Time (min)</th>
+                        <th>Completion Time</th>
+                        <th>Turnaround Time</th>
+                        <th>Waiting Time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in results %}
+                    <tr class="{% if loop.index is odd %}row-odd{% else %}row-even{% endif %}">
+                        <td>{{ loop.index }}</td>
+                        <td class="food-name">🍴 {{ r.name }}</td>
+                        <td>{{ r.arrival }}</td>
+                        <td>{{ r.burst }}</td>
+                        <td>{{ r.completion_time }}</td>
+                        <td>{{ r.turnaround_time }}</td>
+                        <td class="
+                            {% if r.waiting_time == 0 %}wt-zero
+                            {% elif r.waiting_time <= 5 %}wt-low
+                            {% else %}wt-high{% endif %}
+                        ">{{ r.waiting_time }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr class="avg-row">
+                        <td colspan="5"><strong>Averages</strong></td>
+                        <td><strong>{{ avg_tat }} min</strong></td>
+                        <td><strong>{{ avg_wt }} min</strong></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <!-- Gantt-style bar chart -->
+        <h3 style="margin-top: 2rem;">📅 Execution Timeline (Gantt Chart)</h3>
+        <div class="gantt">
+            {% set ns = namespace(t=0) %}
+            {% for r in results %}
+                {% if r.arrival > ns.t %}
+                    <div class="gantt-idle" style="width: {{ (r.arrival - ns.t) * 30 }}px">
+                        idle ({{ r.arrival - ns.t }}m)
+                    </div>
+                    {% set ns.t = r.arrival %}
+                {% endif %}
+                <div class="gantt-block" style="width: {{ r.burst * 30 }}px"
+                     title="{{ r.name }} | Start: {{ ns.t }} | End: {{ r.completion_time }}">
+                    <span>{{ r.name }}</span>
+                    <small>{{ r.burst }}m</small>
+                </div>
+                {% set ns.t = r.completion_time %}
+            {% endfor %}
+        </div>
+        <div class="gantt-labels">
+            <span>0</span>
+            {% set ns2 = namespace(t=0) %}
+            {% for r in results %}
+                {% if r.arrival > ns2.t %}{% set ns2.t = r.arrival %}{% endif %}
+                <span style="margin-left: {{ r.burst * 30 - 10 }}px">{{ r.completion_time }}</span>
+                {% set ns2.t = r.completion_time %}
+            {% endfor %}
+        </div>
+
+        <div class="summary-box">
+            <h3> Summary</h3>
+            <p>Total Orders Processed: <strong>{{ results|length }}</strong></p>
+            <p>Average Waiting Time: <strong>{{ avg_wt }} minutes</strong></p>
+            <p>Average Turnaround Time: <strong>{{ avg_tat }} minutes</strong></p>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- ─── PRIORITY SCHEDULING RESULTS SECTION ─── -->
+     {% if results and algorithm == 'PR' %}
+    <section class="results-section">
+        <h2>👑 Priority Scheduling Results</h2>
+
+        <div class="algo-explanation">
+            <strong>How Priority Scheduling works here:</strong> Among all orders currently waiting,
+            the chef always picks the one with the highest priority (lower number = higher priority,
+            e.g. 1 = VIP customer) first — regardless of cooking time or arrival order.
+        </div>
+
+        <div class="table-wrapper">
+            <table class="results-table">
+                <thead>
+                    <tr>
+                        <th>Order</th>
+                        <th>Food Item</th>
+                        <th>Priority</th>
+                        <th>Arrival (min)</th>
+                        <th>Cook Time (min)</th>
+                        <th>Completion Time</th>
+                        <th>Turnaround Time</th>
+                        <th>Waiting Time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in results %}
+                    <tr class="{% if loop.index is odd %}row-odd{% else %}row-even{% endif %}">
+                        <td>{{ loop.index }}</td>
+                        <td class="food-name">🍴 {{ r.name }}</td>
+                        <td><strong>{{ r.priority }}</strong></td>
+                        <td>{{ r.arrival }}</td>
+                        <td>{{ r.burst }}</td>
+                        <td>{{ r.completion_time }}</td>
+                        <td>{{ r.turnaround_time }}</td>
+                        <td class="
+                            {% if r.waiting_time == 0 %}wt-zero
+                            {% elif r.waiting_time <= 5 %}wt-low
+                            {% else %}wt-high{% endif %}
+                        ">{{ r.waiting_time }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr class="avg-row">
+                        <td colspan="6"><strong>Averages</strong></td>
+                        <td><strong>{{ avg_tat }} min</strong></td>
+                        <td><strong>{{ avg_wt }} min</strong></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <div class="summary-box">
+            <h3>📌 Summary</h3>
+            <p>Total Orders Processed: <strong>{{ results|length }}</strong></p>
+            <p>Average Waiting Time: <strong>{{ avg_wt }} minutes</strong></p>
+            <p>Average Turnaround Time: <strong>{{ avg_tat }} minutes</strong></p>
+            <p style="margin-top:0.5rem;">🏆 Lower Priority number = Cooked first (VIP customers get priority 1)</p>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- Error message -->
+    {% if error is defined and error %}
+    <div class="error-box">⚠️ {{ error }}</div>
+    {% endif %}
+
+    <!-- ─── SRTF RESULTS SECTION ─── -->
+    {% if results and algorithm == 'SRTF' %}
+    <section class="results-section">
+        <h2>⚡ SRTF (Shortest Remaining Time First) Results</h2>
+
+        <div class="algo-explanation">
+            <strong>How SRTF works here:</strong> This is the preemptive version of SJF. At every minute,
+            the chef checks all arrived orders and works on whichever has the shortest remaining cook time —
+            even pausing an order midway if a shorter one arrives.
+        </div>
+
+        <div class="table-wrapper">
+            <table class="results-table">
+                <thead>
+                    <tr>
+                        <th>Order</th>
+                        <th>Food Item</th>
+                        <th>Arrival (min)</th>
+                        <th>Cook Time (min)</th>
+                        <th>Completion Time</th>
+                        <th>Turnaround Time</th>
+                        <th>Waiting Time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in results %}
+                    <tr class="{% if loop.index is odd %}row-odd{% else %}row-even{% endif %}">
+                        <td>{{ loop.index }}</td>
+                        <td class="food-name">🍴 {{ r.name }}</td>
+                        <td>{{ r.arrival }}</td>
+                        <td>{{ r.burst }}</td>
+                        <td>{{ r.completion_time }}</td>
+                        <td>{{ r.turnaround_time }}</td>
+                        <td class="
+                            {% if r.waiting_time == 0 %}wt-zero
+                            {% elif r.waiting_time <= 5 %}wt-low
+                            {% else %}wt-high{% endif %}
+                        ">{{ r.waiting_time }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr class="avg-row">
+                        <td colspan="5"><strong>Averages</strong></td>
+                        <td><strong>{{ avg_tat }} min</strong></td>
+                        <td><strong>{{ avg_wt }} min</strong></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <div class="summary-box">
+            <h3>📌 Summary</h3>
+            <p>Total Orders Processed: <strong>{{ results|length }}</strong></p>
+            <p>Average Waiting Time: <strong>{{ avg_wt }} minutes</strong></p>
+            <p>Average Turnaround Time: <strong>{{ avg_tat }} minutes</strong></p>
+            <p style="margin-top:0.5rem;">⚡ Unlike SJF, SRTF can pause a running order if a shorter one arrives</p>
+        </div>
+    </section>
+    {% endif %}
+
+</main>
+
+<!-- ═══════════════════════════════════════
+     FOOTER
+═══════════════════════════════════════ -->
+<footer>
+    <p>Smart Restaurant Rush | OS Lab Project | Group-12 | Section 6CF | IIUC</p>
+    <p>Umme Habiba Mahi  · Karima Kabir · Afroza Sharmin Prome</p>
+</footer>
+
+<!-- ─── JAVASCRIPT ─── -->
+<script>
+    let rowCount = 3;
+
+    function addRow() {
+        rowCount++;
+        const tbody = document.getElementById('orderBody');
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${rowCount}</td>
+            <td><input type="text"   name="name[]"    placeholder="e.g. Pasta"  /></td>
+            <td><input type="number" name="burst[]"   placeholder="e.g. 10" min="1" /></td>
+            <td><input type="number" name="arrival[]" placeholder="e.g. 0"  min="0" value="0" /></td>
+            <td><input type="number" name="priority[]" placeholder="e.g. 1" min="1" value="1" /></td>
+            <td><button type="button" class="btn-remove" onclick="removeRow(this)">✖</button></td>
+        `;
+        tbody.appendChild(tr);
+        renumberRows();
+    }
+
+    function removeRow(btn) {
+        const row = btn.closest('tr');
+        row.remove();
+        renumberRows();
+    }
+
+    function renumberRows() {
+        const rows = document.querySelectorAll('#orderBody tr');
+        rows.forEach((row, i) => {
+            row.cells[0].textContent = i + 1;
+        });
+        rowCount = rows.length;
+    }
+
+    function toggleQuantum() {
+        const algo = document.getElementById('algorithm').value;
+        const qDiv = document.getElementById('quantumDiv');
+        qDiv.style.display = (algo === 'RR') ? 'block' : 'none';
+    }
+</script>
+
+</body>
+</html>
